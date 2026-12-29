@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FEF7FF">
+<title>Authenticator</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --primary:light-dark(#6750A4,#D0BCFF); --on-primary:light-dark(#fff,#381E72);
+  --primary-c:light-dark(#EADDFF,#4F378B); --on-primary-c:light-dark(#4F378B,#EADDFF);
+  --tertiary-c:light-dark(#FFD8E4,#633B48); --on-tertiary-c:light-dark(#633B48,#FFD8E4);
+  --secondary-c:light-dark(#E8DEF8,#4A4458);
+  --surface:light-dark(#FEF7FF,#141218); --on-surface:light-dark(#1D1B20,#E6E0E9);
+  --on-variant:light-dark(#49454F,#CAC4D0);
+  --sc:light-dark(#F3EDF7,#211F26); --sc-high:light-dark(#ECE6F0,#2B2930);
+  --sc-highest:light-dark(#E6E0E9,#36343B);
+  --error:light-dark(#B3261E,#F2B8B5);
+  --inv:light-dark(#322F35,#E6E0E9); --inv-on:light-dark(#F5EFF7,#322F35); --inv-primary:light-dark(#D0BCFF,#6750A4);
+  --spring:.45s cubic-bezier(.38,1.21,.22,1);
+  --fade:.2s cubic-bezier(.34,.8,.34,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100dvh;background:var(--surface);color:var(--on-surface);
+  font:16px/24px "Roboto Flex",Roboto,system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;cursor:pointer;background:none}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+svg{display:block;fill:currentColor}
+
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;
+  padding:calc(8px + env(safe-area-inset-top)) 8px 8px 16px;background:var(--surface);transition:background var(--fade)}
+header.scrolled{background:var(--sc)}
+h1{flex:1;margin:0;font-size:28px;line-height:36px;font-weight:700}
+.icon-btn{width:48px;height:48px;flex:none;border-radius:24px;display:grid;place-items:center;color:var(--on-variant);
+  transition:border-radius var(--spring),background var(--fade)}
+.icon-btn:hover{background:color-mix(in srgb,var(--on-surface) 8%,transparent)}
+.icon-btn:active{border-radius:12px;background:var(--secondary-c)}
+
+main{max-width:600px;margin:auto;padding:8px 16px calc(136px + env(safe-area-inset-bottom))}
+.list{display:flex;flex-direction:column;gap:2px}
+.item{background:var(--sc);border-radius:4px;padding:12px 8px 12px 16px}
+.item:first-child{border-top-left-radius:24px;border-top-right-radius:24px}
+.item:last-child{border-bottom-left-radius:24px;border-bottom-right-radius:24px}
+.row{display:flex;align-items:center;gap:12px}
+.avatar{position:relative;width:48px;height:48px;flex:none;display:grid;place-items:center;font-size:20px;font-weight:700;color:var(--on-primary-c)}
+.avatar svg{position:absolute;inset:0;fill:var(--primary-c)}
+.avatar b{position:relative}
+.info{flex:1;min-width:0}
+.info div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name{font-weight:600}
+.sub{font-size:14px;line-height:20px;color:var(--on-variant)}
+.code{flex:1;text-align:left;margin-top:8px;padding:8px 16px;min-height:64px;border-radius:32px;background:var(--sc-highest);
+  color:var(--primary);font-size:36px;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums;white-space:nowrap;
+  transition:border-radius var(--spring),background var(--fade),color var(--fade)}
+.code:active{border-radius:16px;background:var(--primary-c);color:var(--on-primary-c)}
+.timer{position:relative;width:56px;height:56px;flex:none;margin:8px 0 0}
+.timer svg{fill:none;stroke-width:4;stroke-linecap:round}
+.timer path{transition:stroke-dasharray .25s linear,stroke-dashoffset .25s linear}
+.active{stroke:var(--primary)} .track{stroke:var(--secondary-c)}
+.timer span{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.warn .code,.warn .timer span{color:var(--error)}
+.warn .active{stroke:var(--error)}
+
+.empty{text-align:center;padding:64px 24px;color:var(--on-variant)}
+.empty .shape{position:relative;width:160px;height:160px;margin:0 auto 24px;display:grid;place-items:center;color:var(--on-tertiary-c)}
+.shape>svg:first-child{position:absolute;inset:0;width:100%;height:100%;fill:var(--tertiary-c)}
+.shape>svg:last-child{position:relative}
+.empty h2{margin:0 0 4px;font-size:24px;line-height:32px;color:var(--on-surface)}
+.empty p{margin:0}
+
+.fab{position:fixed;z-index:6;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));height:80px;padding:0 28px;
+  display:flex;align-items:center;gap:12px;border-radius:24px;background:var(--primary);color:var(--on-primary);
+  font-size:22px;font-weight:600;box-shadow:0 4px 8px 3px #0002,0 1px 3px #0004;transition:border-radius var(--spring),scale var(--spring)}
+.fab:active{border-radius:16px;scale:.96}
+
+dialog{width:min(calc(100% - 32px),480px);padding:0;border:0;border-radius:28px;background:var(--sc-high);color:var(--on-surface)}
+dialog::backdrop{background:#0000007a}
+dialog[open]{animation:pop var(--spring)}
+@keyframes pop{from{scale:.85;opacity:0}}
+.body{padding:24px}
+dialog h2{margin:0 0 20px;font-size:24px;line-height:32px;font-weight:600}
+.fields{display:flex;flex-direction:column;gap:2px;border-radius:28px;overflow:hidden}
+.field{display:block;padding:8px 20px;background:var(--sc-highest);border-radius:4px;border:2px solid transparent}
+.field:first-child{border-radius:26px 26px 4px 4px}
+.field:last-child{border-radius:4px 4px 26px 26px}
+.field:focus-within{border-color:var(--primary)}
+.field span{display:block;font-size:12px;line-height:16px;color:var(--on-variant)}
+.field input,.field textarea{display:block;width:100%;padding:0;border:0;outline:0;background:none;resize:none}
+.support{margin:8px 20px 0;font-size:12px;line-height:16px;color:var(--on-variant)}
+.support.error{color:var(--error)}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+.btn{height:48px;padding:0 20px;border-radius:24px;font-weight:600;color:var(--primary);transition:border-radius var(--spring)}
+.btn.filled{background:var(--primary);color:var(--on-primary)}
+.btn:active{border-radius:12px}
+.snack{position:fixed;z-index:7;left:16px;right:16px;max-width:568px;margin:auto;bottom:calc(108px + env(safe-area-inset-bottom));
+  display:flex;align-items:center;min-height:48px;padding:4px 8px 4px 16px;border-radius:4px;background:var(--inv);color:var(--inv-on);
+  font-size:14px;visibility:hidden;opacity:0;translate:0 16px;transition:translate var(--spring),opacity var(--fade),visibility .2s}
+.snack.show{visibility:visible;opacity:1;translate:0}
+.snack span{flex:1}
+.snack .btn{height:40px;color:var(--inv-primary)}
+[hidden]{display:none!important}
+
+.auth{max-width:420px;margin:24px auto;padding:0 16px}
+.auth .card{background:var(--sc);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.auth h2{margin:0 0 4px}
+.auth input{width:100%;height:56px;border-radius:16px;border:2px solid var(--sc-highest);background:var(--sc-highest);padding:0 16px;font-size:20px}
+.auth input:focus{outline:none;border-color:var(--primary)}
+.auth .err{color:var(--error);font-size:14px;min-height:20px}
+.auth .link{color:var(--primary);cursor:pointer;text-align:center;padding:8px}
+</style>
+</head>
+<body>
+
+<div id="authScreen" class="auth">
+  <div class="card">
+    <h2 id="authTitle">Вход</h2>
+    <input id="authEmail" type="email" placeholder="Email" autocomplete="email" autocapitalize="off" spellcheck="false">
+    <input id="authCode" inputmode="numeric" maxlength="6" placeholder="6-значный код" autocomplete="off" spellcheck="false">
+    <div class="err" id="authErr"></div>
+    <button class="btn filled" id="authSubmit">Войти</button>
+    <div class="link" id="authSwitch">Нет аккаунта? Зарегистрироваться</div>
+  </div>
+</div>
+
+<header hidden id="mainHeader">
+  <h1>Authenticator</h1>
+  <button class="icon-btn" id="themeBtn" aria-label="Сменить тему">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" id="moonIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c5.523 0 10-4.477 10-10 0-.463-.694-.54-.933-.143a6.5 6.5 0 1 1-8.924-8.924C12.54 2.693 12.463 2 12 2 6.477 2 2 6.477 2 12s4.477 10 10 10"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" id="sunIcon" hidden viewBox="0 0 24 24" fill="currentColor"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0"/><path d="M12 1.25a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-1.5 0V2a.75.75 0 0 1 .75-.75M3.669 3.716a.75.75 0 0 1 1.06-.047L6.95 5.7a.75.75 0 1 1-1.012 1.107L3.716 4.776a.75.75 0 0 1-.047-1.06m16.662 0a.75.75 0 0 1-.047 1.06l-2.222 2.031A.75.75 0 0 1 17.05 5.7l2.222-2.031a.75.75 0 0 1 1.06.047M1.25 12a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 0 1.5H2a.75.75 0 0 1-.75-.75m18 0a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1-.75-.75m-2.224 5.025a.75.75 0 0 1 1.06 0l2.222 2.223a.75.75 0 0 1-1.06 1.06l-2.222-2.222a.75.75 0 0 1 0-1.06m-10.051 0a.75.75 0 0 1 0 1.061l-2.223 2.222a.75.75 0 0 1-1.06-1.06l2.222-2.223a.75.75 0 0 1 1.06 0M12 19.25a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-1.5 0v-2a.75.75 0 0 1 .75-.75" fill-rule="evenodd"/></svg>
+  </button>
+</header>
+
+<main hidden id="mainMain">
+  <div class="list" id="list"></div>
+  <div class="empty" id="empty">
+    <div class="shape"><svg viewBox="0 0 56 56"><path id="emptyShape"/></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="currentColor"><path d="M5.25 10.055V8a6.75 6.75 0 0 1 13.5 0v2.055c1.115.083 1.84.293 2.371.824C22 11.757 22 13.172 22 16s0 4.243-.879 5.121C20.243 22 18.828 22 16 22H8c-2.828 0-4.243 0-5.121-.879C2 20.243 2 18.828 2 16s0-4.243.879-5.121c.53-.531 1.256-.741 2.371-.824M6.75 8a5.25 5.25 0 0 1 10.5 0v2.004Q16.676 9.999 16 10H8q-.677-.001-1.25.004zM14 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0" fill-rule="evenodd"/></svg>
+    </div>
+    <h2>Нет аккаунтов</h2>
+    <p>Нажмите «Добавить», чтобы ввести секрет</p>
+  </div>
+</main>
+
+<button class="fab" id="fab" hidden>
+  <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M12.02 3.25a.75.75 0 0 1 .75.75v7.25H20a.75.75 0 0 1 0 1.5h-7.23V20a.75.75 0 0 1-1.5 0v-7.25H4a.75.75 0 0 1 0-1.5h7.27V4a.75.75 0 0 1 .75-.75"/></svg>
+  Добавить
+</button>
+
+<dialog id="dialog" aria-labelledby="dlgTitle">
+  <div class="body">
+    <h2 id="dlgTitle">Добавить аккаунт</h2>
+    <div class="fields">
+      <label class="field"><span>Название</span><input id="inName" placeholder="Google, GitHub…" autocomplete="off"></label>
+      <label class="field"><span>Секрет (Base32)</span><input id="inSecret" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <label class="field"><span>Ссылка otpauth:// (необязательно)</span><textarea id="inUri" rows="2" placeholder="otpauth://totp/…" autocapitalize="off" spellcheck="false"></textarea></label>
+    </div>
+    <p class="support" id="support" role="alert"></p>
+    <div class="actions">
+      <button class="btn" id="cancelBtn">Отмена</button>
+      <button class="btn filled" id="okBtn">Добавить</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="snack" id="snack" role="status"><span id="snackText"></span><button class="btn" id="snackAction">Отменить</button></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, query, where, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC0yk4uJmyVe8mT7XRnRGFiE_uyskUYT4E",
+  authDomain: "my-keys-app-3e792.firebaseapp.com",
+  projectId: "my-keys-app-3e792",
+  storageBucket: "my-keys-app-3e792.firebasestorage.app",
+  messagingSenderId: "932725420144",
+  appId: "1:932725420144:web:3b02ec58e76c18f37444b5",
+  measurementId: "G-9LZEG5NBS2"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+
+/* Base32 / TOTP */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const clean = s => s.toUpperCase().replace(/[\s=-]/g, "");
+function b32decode(str) {
+  let bits = 0, value = 0; const out = [];
+  for (const ch of clean(str)) {
+    const i = B32.indexOf(ch);
+    if (i < 0) throw new Error("Недопустимый символ Base32: " + ch);
+    value = (value << 5) | i; bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return new Uint8Array(out);
+}
+async function totp(secret, algo, digits, counter) {
+  const msg = new Uint8Array(8);
+  for (let i = 7, c = counter; i >= 0; i--) { msg[i] = c & 255; c = Math.floor(c / 256); }
+  const key = await crypto.subtle.importKey("raw", b32decode(secret), { name: "HMAC", hash: algo }, false, ["sign"]);
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const o = h[h.length - 1] & 15;
+  const bin = ((h[o] & 127) << 24) | (h[o+1] << 16) | (h[o+2] << 8) | h[o+3];
+  return String(bin % 10 ** digits).padStart(digits, "0");
+}
+
+/* Шифрование */
+async function deriveKey(code, saltB64) {
+  const enc = new TextEncoder();
+  const salt = Uint8Array.from(atob(saltB64), c => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+  );
+}
+function randomSaltB64() {
+  const s = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...s));
+}
+async function encryptSecret(key, plain) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plain));
+  return { iv: btoa(String.fromCharCode(...iv)), ct: btoa(String.fromCharCode(...new Uint8Array(ct))) };
+}
+async function decryptSecret(key, ivB64, ctB64) {
+  const iv = Uint8Array.from(atob(ivB64), c => c.charCodeAt(0));
+  const ct = Uint8Array.from(atob(ctB64), c => c.charCodeAt(0));
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+  return new TextDecoder().decode(pt);
+}
+
+/* Проверка слабого кода */
+function isWeakCode(code) {
+  if (!/^\d{6}$/.test(code)) return "Нужно ровно 6 цифр";
+  if (/^(\d)\1{5}$/.test(code)) return "Все цифры одинаковые";
+  if (code === code.split("").reverse().join("")) return "Палиндром";
+  if (/^(\d{2})\1{2}$/.test(code) || /^(\d{3})\1$/.test(code)) return "Повторяющийся шаблон";
+  if ("01234567890".includes(code) || "09876543210".includes(code)) return "Последовательность";
+  for (let i = 0; i <= 2; i++) {
+    const p = code.slice(i, i + 4);
+    if ("0123456789".includes(p) || "9876543210".includes(p)) return "Последовательность";
+  }
+  if (new Set(code).size <= 2) return "Слишком мало разных цифр";
+  if (["123456","654321","121212","112233","123123","696969","777777","111222","102030","123321"].includes(code))
+    return "Слишком простой код";
+  return null;
+}
+
+/* Состояние */
+let encKey = null, accounts = [], rows = [], currentUid = null;
+const store = { get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v);return true}catch{return false}} };
+
+function showAuth(reg = false) {
+  $("authScreen").hidden = false;
+  $("mainHeader").hidden = true;
+  $("mainMain").hidden = true;
+  $("fab").hidden = true;
+  $("authTitle").textContent = reg ? "Регистрация" : "Вход";
+  $("authSwitch").textContent = reg ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Зарегистрироваться";
+  $("authSubmit").textContent = reg ? "Создать" : "Войти";
+  $("authErr").textContent = "";
+  $("authScreen").dataset.mode = reg ? "reg" : "login";
+}
+function showMain() {
+  $("authScreen").hidden = true;
+  $("mainHeader").hidden = false;
+  $("mainMain").hidden = false;
+  $("fab").hidden = false;
+}
+$("authSwitch").onclick = () => showAuth($("authScreen").dataset.mode !== "reg");
+
+$("authSubmit").onclick = async () => {
+  const email = $("authEmail").value.trim();
+  const code = $("authCode").value.trim();
+  const isReg = $("authScreen").dataset.mode === "reg";
+  $("authErr").textContent = "";
+  if (!/^\S+@\S+\.\S+$/.test(email)) return $("authErr").textContent = "Введите корректный email";
+  if (!/^\d{6}$/.test(code)) return $("authErr").textContent = "Код: ровно 6 цифр";
+  if (isReg) { const weak = isWeakCode(code); if (weak) return $("authErr").textContent = "Слабый код: " + weak; }
+  try {
+    if (isReg) {
+      const cred = await createUserWithEmailAndPassword(auth, email, code);
+      const salt = randomSaltB64();
+      await setDoc(doc(db, "users", cred.user.uid), { username: email.split("@")[0], kdf_salt: salt, createdAt: serverTimestamp() });
+      encKey = await deriveKey(code, salt);
+    } else {
+      const cred = await signInWithEmailAndPassword(auth, email, code);
+      const snap = await getDoc(doc(db, "users", cred.user.uid));
+      const salt = snap.exists() ? snap.data().kdf_salt : null;
+      if (!salt) throw new Error("нет данных пользователя");
+      encKey = await deriveKey(code, salt);
+    }
+    currentUid = auth.currentUser.uid;
+    showMain();
+    await loadSecrets();
+  } catch (e) {
+    $("authErr").textContent = "Ошибка: " + (e.code || e.message);
+  }
+};
+
+async function loadSecrets() {
+  const q = query(collection(db, "secrets"), where("uid", "==", currentUid));
+  const snap = await getDocs(q);
+  accounts = [];
+  for (const d of snap.docs) {
+    const row = d.data();
+    try {
+      const secret = await decryptSecret(encKey, row.iv, row.ct);
+      accounts.push({ id: d.id, ...row, secret });
+    } catch {
+      accounts.push({ id: d.id, ...row, secret: "", error: true });
+    }
+  }
+  render();
+}
+
+function wavy(r, amp, waves) {
+  let d = "";
+  for (let i = 0; i <= 180; i++) {
+    const a = i / 180 * Math.PI * 2, rr = r + amp * Math.cos(a * waves);
+    d += (i ? "L" : "M") + (28 + rr * Math.sin(a)).toFixed(2) + " " + (28 - rr * Math.cos(a)).toFixed(2);
+  }
+  return d;
+}
+const COOKIE = wavy(25.5, 2, 9), WAVE = wavy(23, 1.6, 9), RING = wavy(23, 0, 0);
+$("emptyShape").setAttribute("d", wavy(25, 2.5, 12));
+
+function render() {
+  $("list").innerHTML = "";
+  $("empty").hidden = accounts.length > 0;
+  rows = accounts.map((acc, idx) => {
+    const el = document.createElement("div");
+    el.className = "item";
+    el.innerHTML = `
+      <div class="row">
+        <div class="avatar"><svg viewBox="0 0 56 56"><path d="${COOKIE}"/></svg><b></b></div>
+        <div class="info"><div class="name"></div><div class="sub"></div></div>
+        <button class="icon-btn" aria-label="Удалить"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M6 19a2 2 0 002 2h8a2 2 0 002-2V7H6zm2-10h8v10H8zm7.5-5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+      </div>
+      <div class="row">
+        <button class="code" aria-label="Скопировать код">••• •••</button>
+        <div class="timer"><svg width="56" height="56" viewBox="0 0 56 56"><path class="track" pathLength="100" d="${RING}"/><path class="active" pathLength="100" d="${WAVE}"/></svg><span></span></div>
+      </div>`;
+    const q = s => el.querySelector(s);
+    const name = acc.name || "Без названия";
+    q(".avatar b").textContent = [...name.trim()][0]?.toUpperCase() || "?";
+    q(".name").textContent = name;
+    q(".sub").textContent = acc.error ? "Не удалось расшифровать" : (acc.issuer || `TOTP · ${acc.period || 30} с`);
+    const code = q(".code");
+    code.onclick = () => {
+      if (!code.dataset.raw) return;
+      navigator.clipboard?.writeText(code.dataset.raw).then(() => snack("Код скопирован"), () => snack("Не удалось скопировать"));
+    };
+    q(".icon-btn").onclick = async () => {
+      try { await deleteDoc(doc(db, "secrets", acc.id)); } catch {}
+      accounts.splice(idx, 1); render();
+      snack("Аккаунт удалён");
+    };
+    $("list").append(el);
+    retu
