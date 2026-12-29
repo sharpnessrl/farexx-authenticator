@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FEF7FF">
-<title>Authenticator</title>
+<title>Authenticator by farexx</title>
 <style>
 :root{
   color-scheme:light dark;
@@ -56,12 +56,12 @@ main{max-width:600px;margin:auto;padding:8px 16px calc(136px + env(safe-area-ins
   transition:border-radius var(--spring),background var(--fade),color var(--fade)}
 .code:active{border-radius:16px;background:var(--primary-c);color:var(--on-primary-c)}
 .timer{position:relative;width:56px;height:56px;flex:none;margin:8px 0 0}
-.timer svg{fill:none;stroke-width:4;stroke-linecap:round}
-.timer path{transition:stroke-dasharray .25s linear,stroke-dashoffset .25s linear}
-.active{stroke:var(--primary)} .track{stroke:var(--secondary-c)}
+.timer svg{width:100%;height:100%;fill:none;stroke-width:4;stroke-linecap:round}
+.timer .track{stroke:var(--secondary-c)}
+.timer .active{stroke:var(--primary)}
 .timer span{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .warn .code,.warn .timer span{color:var(--error)}
-.warn .active{stroke:var(--error)}
+.warn .timer .active{stroke:var(--error)}
 
 .empty{text-align:center;padding:64px 24px;color:var(--on-variant)}
 .empty .shape{position:relative;width:160px;height:160px;margin:0 auto 24px;display:grid;place-items:center;color:var(--on-tertiary-c)}
@@ -108,7 +108,8 @@ dialog h2{margin:0 0 20px;font-size:24px;line-height:32px;font-weight:600}
 .auth input{width:100%;height:56px;border-radius:16px;border:2px solid var(--sc-highest);background:var(--sc-highest);padding:0 16px;font-size:20px}
 .auth input:focus{outline:none;border-color:var(--primary)}
 .auth .err{color:var(--error);font-size:14px;min-height:20px}
-.auth .link{color:var(--primary);cursor:pointer;text-align:center;padding:8px}
+.auth .link{color:var(--primary);cursor:pointer;text-align:center;padding:8px;border-radius:20px;transition:background .15s}
+.auth .link:hover{background:color-mix(in srgb,var(--primary) 10%,transparent)}
 </style>
 </head>
 <body>
@@ -120,7 +121,7 @@ dialog h2{margin:0 0 20px;font-size:24px;line-height:32px;font-weight:600}
     <input id="authCode" inputmode="numeric" maxlength="6" placeholder="6-значный код" autocomplete="off" spellcheck="false">
     <div class="err" id="authErr"></div>
     <button class="btn filled" id="authSubmit">Войти</button>
-    <div class="link" id="authSwitch">Нет аккаунта? Зарегистрироваться</div>
+    <button class="link" id="authSwitch" type="button">Нет аккаунта? Зарегистрироваться</button>
   </div>
 </div>
 
@@ -300,7 +301,12 @@ $("authSubmit").onclick = async () => {
     showMain();
     await loadSecrets();
   } catch (e) {
-    $("authErr").textContent = "Ошибка: " + (e.code || e.message);
+    const msg = e.code === "auth/too-many-requests"
+      ? "Слишком много попыток. Подождите несколько минут."
+      : (e.code === "auth/invalid-credential" || e.code === "auth/wrong-password"
+        ? "Неверный email или код"
+        : (e.code || e.message));
+    $("authErr").textContent = "Ошибка: " + msg;
   }
 };
 
@@ -320,6 +326,7 @@ async function loadSecrets() {
   render();
 }
 
+/* Волнистые фигуры */
 function wavy(r, amp, waves) {
   let d = "";
   for (let i = 0; i <= 180; i++) {
@@ -365,29 +372,54 @@ function render() {
     $("list").append(el);
     return { acc, el, code, track: q(".track"), active: q(".active"), left: q(".timer span") };
   });
-  tick();
+  computeCodes();
 }
 
-async function tick() {
+/* Плавный цикл через rAF */
+let lastCounter = -1;
+async function computeCodes() {
   const now = Math.floor(Date.now() / 1000);
+  const counter = Math.floor(now / 30);
   await Promise.all(rows.map(async r => {
     if (r.acc.error || !r.acc.secret) { r.code.textContent = "Ошибка"; return; }
-    const period = r.acc.period || 30, left = period - now % period;
-    let c = "";
-    try { c = await totp(r.acc.secret, r.acc.algorithm || "SHA-1", r.acc.digits || 6, Math.floor(now / period)); } catch {}
-    const half = Math.ceil(c.length / 2);
-    r.code.dataset.raw = c;
-    r.code.textContent = c ? c.slice(0, half) + " " + c.slice(half) : "Ошибка";
-    r.left.textContent = left;
-    const p = left / period * 100, gap = 5, rest = 100 - p - gap * 2;
-    r.active.style.strokeDasharray = `${p} 100`;
-    r.track.style.strokeDasharray = `${Math.max(rest, 0)} 200`;
-    r.track.style.strokeDashoffset = -(p + gap);
-    r.track.style.opacity = rest > 0 ? 1 : 0;
-    r.el.classList.toggle("warn", left <= 5);
+    try {
+      const c = await totp(r.acc.secret, r.acc.algorithm || "SHA-1", r.acc.digits || 6, counter);
+      const half = Math.ceil(c.length / 2);
+      r.code.dataset.raw = c;
+      r.code.textContent = c.slice(0, half) + " " + c.slice(half);
+    } catch { r.code.textContent = "Ошибка"; }
   }));
 }
-setInterval(tick, 250);
+
+function loop() {
+  const now = Date.now() / 1000;
+  rows.forEach(r => {
+    const period = r.acc.period || 30;
+    const elapsed = now % period;
+    const left = period - elapsed;
+    const frac = elapsed / period; // 0..1
+
+    // плавно, каждый кадр, без CSS transition
+    r.active.style.strokeDasharray = `${frac * 100} 100`;
+
+    const gap = 5;
+    const rest = Math.max(100 - frac * 100 - gap * 2, 0);
+    r.track.style.strokeDasharray = `${rest} 200`;
+    r.track.style.strokeDashoffset = -(frac * 100 + gap);
+    r.track.style.opacity = rest > 0 ? 1 : 0;
+
+    const sec = Math.ceil(left);
+    if (r._sec !== sec) {
+      r._sec = sec;
+      r.left.textContent = sec;
+      r.el.classList.toggle("warn", sec <= 5);
+    }
+  });
+  const counter = Math.floor(now / 30);
+  if (counter !== lastCounter) { lastCounter = counter; computeCodes(); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
 
 /* Диалог */
 const HINT = "В поле секрета тоже можно вставить ссылку otpauth://";
