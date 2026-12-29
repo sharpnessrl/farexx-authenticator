@@ -363,4 +363,115 @@ function render() {
       snack("Аккаунт удалён");
     };
     $("list").append(el);
-    retu
+    return { acc, el, code, track: q(".track"), active: q(".active"), left: q(".timer span") };
+  });
+  tick();
+}
+
+async function tick() {
+  const now = Math.floor(Date.now() / 1000);
+  await Promise.all(rows.map(async r => {
+    if (r.acc.error || !r.acc.secret) { r.code.textContent = "Ошибка"; return; }
+    const period = r.acc.period || 30, left = period - now % period;
+    let c = "";
+    try { c = await totp(r.acc.secret, r.acc.algorithm || "SHA-1", r.acc.digits || 6, Math.floor(now / period)); } catch {}
+    const half = Math.ceil(c.length / 2);
+    r.code.dataset.raw = c;
+    r.code.textContent = c ? c.slice(0, half) + " " + c.slice(half) : "Ошибка";
+    r.left.textContent = left;
+    const p = left / period * 100, gap = 5, rest = 100 - p - gap * 2;
+    r.active.style.strokeDasharray = `${p} 100`;
+    r.track.style.strokeDasharray = `${Math.max(rest, 0)} 200`;
+    r.track.style.strokeDashoffset = -(p + gap);
+    r.track.style.opacity = rest > 0 ? 1 : 0;
+    r.el.classList.toggle("warn", left <= 5);
+  }));
+}
+setInterval(tick, 250);
+
+/* Диалог */
+const HINT = "В поле секрета тоже можно вставить ссылку otpauth://";
+function support(text, isError) {
+  $("support").textContent = text;
+  $("support").classList.toggle("error", !!isError);
+}
+$("fab").onclick = () => {
+  $("inName").value = $("inSecret").value = $("inUri").value = "";
+  support(HINT);
+  $("dialog").showModal();
+};
+$("cancelBtn").onclick = () => $("dialog").close();
+$("dialog").onclick = e => { if (e.target === $("dialog")) $("dialog").close(); };
+
+$("okBtn").onclick = async () => {
+  let name = $("inName").value.trim(), secret = $("inSecret").value.trim(), issuer = "";
+  let algorithm = "SHA-1", digits = 6, period = 30;
+  let uri = $("inUri").value.trim();
+  if (!uri && /^otpauth:/i.test(secret)) uri = secret;
+  if (uri) {
+    try {
+      const u = new URL(uri);
+      if (u.protocol !== "otpauth:") throw new Error("это не otpauth://");
+      secret = u.searchParams.get("secret");
+      if (!secret) throw new Error("в ней нет secret");
+      issuer = u.searchParams.get("issuer") || "";
+      const label = decodeURIComponent(u.pathname.replace(/^\/+(totp\/)?/i, ""));
+      name ||= label || issuer;
+      algorithm = (u.searchParams.get("algorithm") || "SHA1").toUpperCase().replace(/^SHA-?/, "SHA-");
+      digits = parseInt(u.searchParams.get("digits"), 10) || 6;
+      period = parseInt(u.searchParams.get("period"), 10) || 30;
+    } catch (e) { return support("Ошибка в ссылке: " + e.message, true); }
+  }
+  if (!secret) return support("Введите секрет или ссылку otpauth://", true);
+  secret = clean(secret);
+  if (!secret || [...secret].some(c => !B32.includes(c)))
+    return support("Секрет должен быть в Base32: буквы A–Z и цифры 2–7", true);
+  try {
+    const { iv, ct } = await encryptSecret(encKey, secret);
+    const ref = await addDoc(collection(db, "secrets"), {
+      uid: currentUid, name: name || "Аккаунт", issuer, algorithm, digits, period, iv, ct, createdAt: serverTimestamp()
+    });
+    accounts.push({ id: ref.id, name: name || "Аккаунт", issuer, algorithm, digits, period, secret });
+    render();
+    $("dialog").close();
+    snack("Аккаунт добавлен");
+  } catch (e) {
+    support("Ошибка сохранения: " + e.message, true);
+  }
+};
+
+/* Snackbar */
+let snackTimer, undo = null;
+function snack(text, onUndo) {
+  $("snackText").textContent = text;
+  undo = onUndo || null;
+  $("snackAction").hidden = !undo;
+  $("snack").classList.add("show");
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(() => $("snack").classList.remove("show"), undo ? 6000 : 2000);
+}
+$("snackAction").onclick = () => { $("snack").classList.remove("show"); undo?.(); undo = null; };
+
+/* Тема */
+const dark = matchMedia("(prefers-color-scheme: dark)");
+let theme = store.get("auth_theme");
+function applyTheme() {
+  document.documentElement.style.colorScheme = theme || "";
+  const isDark = theme ? theme === "dark" : dark.matches;
+  $("sunIcon").toggleAttribute("hidden", !isDark);
+  $("moonIcon").toggleAttribute("hidden", isDark);
+  document.querySelector('meta[name="theme-color"]').content = isDark ? "#141218" : "#FEF7FF";
+}
+$("themeBtn").onclick = () => {
+  theme = (theme ? theme === "dark" : dark.matches) ? "light" : "dark";
+  store.set("auth_theme", theme);
+  applyTheme();
+};
+dark.addEventListener("change", applyTheme);
+addEventListener("scroll", () => $("mainHeader").classList.toggle("scrolled", scrollY > 4), { passive: true });
+
+applyTheme();
+showAuth(false);
+</script>
+</body>
+</html>
